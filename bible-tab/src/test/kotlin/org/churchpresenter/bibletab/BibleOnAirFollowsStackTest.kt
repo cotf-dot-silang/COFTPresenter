@@ -44,6 +44,27 @@ class BibleOnAirFollowsStackTest {
 
     private fun onAir(number: Int = 3) = listOf(verse("test.spb", number), verse(SECOND_MODULE, number))
 
+    @Test
+    fun `quick switching and restoring comparison keep the live reference while browsing elsewhere`() {
+        val output = FakeBibleOutput()
+        val edit = mutableStateOf<((AppSettings) -> AppSettings)?>(null)
+        scenario(output = output, edit = edit) { vm, _, sentSince ->
+            edit.value = { it.copy(bibleSettings = it.bibleSettings.quickBible(SECOND_MODULE)) }
+            waitForIdle()
+            assertEquals(listOf(SECOND_MODULE), output.displayedVerses.value.map { it.translationFileName })
+            assertEquals("second verse 3", output.displayedVerses.value.single().verseText)
+            assertEquals(10, vm.selectedVerseIndex.value)
+
+            edit.value = { it.copy(bibleSettings = it.bibleSettings.quickBible("test.spb")) }
+            waitForIdle()
+            assertEquals("test verse 3", output.displayedVerses.value.single().verseText)
+            edit.value = { it.copy(bibleSettings = it.bibleSettings.restoreQuickComparison()) }
+            waitForIdle()
+            assertEquals(listOf("test.spb", SECOND_MODULE), output.displayedVerses.value.map { it.translationFileName })
+            assertEquals(setOf(3), sentSince().verseNumbers())
+        }
+    }
+
     private fun swap(): (AppSettings) -> AppSettings = { it.swapBibleTranslations() }
 
     /** The tab with a verse on air, the follower composed, and 1:11 the verse the tab has selected. */
