@@ -134,7 +134,7 @@ internal fun ColumnScope.BibleTabContent(
         )
         val selectedMode = modeOptions.getOrElse(selectedModeIndex) { modeOptions.first() }
 
-        QuickBibleVersions()
+        QuickBibleVersions(viewModel.isLoading.value)
         val searchInOptions = rememberSearchInOptions(appSettings.bibleSettings)
         val scopeBookName = if (selectedScopeIndex == SCOPE_CURRENT_BOOK) books.getOrNull(selectedBookIndex) else null
         val searchFile = appSettings.bibleSettings.searchTranslationFile
@@ -574,7 +574,7 @@ internal fun BibleSettings.restoreQuickComparison(): BibleSettings {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BibleTabScope.QuickBibleVersions() {
+private fun BibleTabScope.QuickBibleVersions(loading: Boolean) {
     val settings = appSettings.bibleSettings
     val directory = settings.storageDirectory
     val stack = settings.translationList()
@@ -598,7 +598,7 @@ private fun BibleTabScope.QuickBibleVersions() {
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         if (stack.size == 1 && saved.size > 1 && saved.all { entry -> versions.any { it.first == entry.fileName } }) {
-            QuickBibleButton("Restore comparison", false) {
+            QuickBibleButton("Restore comparison", false, !loading) {
                 onSettingsChange { app -> app.copy(bibleSettings = app.bibleSettings.restoreQuickComparison()) }
                 focusRequester.requestFocus()
             }
@@ -607,7 +607,7 @@ private fun BibleTabScope.QuickBibleVersions() {
             val abbreviation = (stack + saved).firstOrNull { it.fileName == file }?.customAbbreviation.orEmpty()
             val label = abbreviation.ifBlank { title }
             val caption = if (versions.count { it.second == title } > 1) "$label · $file" else label
-            QuickBibleButton(caption, stack.singleOrNull()?.fileName == file) {
+            QuickBibleButton(caption, stack.singleOrNull()?.fileName == file, !loading) {
                 onSettingsChange { app -> app.copy(bibleSettings = app.bibleSettings.quickBible(file)) }
                 focusRequester.requestFocus()
             }
@@ -616,15 +616,15 @@ private fun BibleTabScope.QuickBibleVersions() {
 }
 
 @Composable
-private fun QuickBibleButton(label: String, active: Boolean, choose: () -> Unit) {
+private fun QuickBibleButton(label: String, active: Boolean, enabled: Boolean, choose: () -> Unit) {
     val shape = RoundedCornerShape(6.dp)
     BasicText(
         text = if (active) "✓ $label" else label,
         modifier = Modifier.clip(shape)
             .background(if (active) Color(0xFF956E2B) else Color(0xFF303949))
-            .selectable(selected = active, role = Role.RadioButton, onClick = choose)
+            .selectable(selected = active, enabled = enabled, role = Role.RadioButton, onClick = choose)
             .pointerHoverIcon(PointerIcon.Hand)
             .padding(horizontal = 10.dp, vertical = 6.dp),
-        style = TextStyle(color = Color.White, fontSize = 13.sp),
+        style = TextStyle(color = if (enabled) Color.White else Color.LightGray, fontSize = 13.sp),
     )
 }
