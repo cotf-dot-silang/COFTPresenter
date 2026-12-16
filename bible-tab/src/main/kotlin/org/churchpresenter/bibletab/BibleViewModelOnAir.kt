@@ -15,14 +15,17 @@ import org.churchpresenter.core.models.bible.SelectedVerse
  * or range of the Bible that was first, taken to the code reference every module shares, and read
  * out of each translation in the new order.
  *
- * Empty when there is nothing to go on -- [onAir] is empty, its first Bible has left the stack, or
+ * Empty when there is nothing to go on -- [onAir] is empty, its source Bible is unavailable, or
  * its book carries no id (a verse relayed from another instance) -- and the caller then leaves what
  * is on air as it is.
  */
-internal suspend fun BibleViewModel.versesOnAirInStackOrder(onAir: List<SelectedVerse>): List<SelectedVerse> {
+internal suspend fun BibleViewModel.versesOnAirInStackOrder(
+    onAir: List<SelectedVerse>,
+    previous: List<BibleViewModel.LoadedTranslation> = emptyList(),
+): List<SelectedVerse> {
     awaitFullyLoaded()
     val anchor = onAir.firstOrNull() ?: return emptyList()
-    val codes = codesOnAir(anchor)
+    val codes = codesOnAir(anchor, previous)
     if (codes.isEmpty()) return emptyList()
     val passage = _loadedTranslations.value.mapNotNull { parallelVerse(it, codes) }
     return passage.versePage(pageOnAir(passage, anchor), splitLongVersesEnabled, longVerseWordCount)
@@ -32,8 +35,11 @@ internal suspend fun BibleViewModel.versesOnAirInStackOrder(onAir: List<Selected
  * The codes of every verse [anchor] shows, read in the Bible it came from; none when that Bible has
  * left. A range that runs into the next chapter (`18-13:1` under chapter 12) is read in both.
  */
-private fun BibleViewModel.codesOnAir(anchor: SelectedVerse): List<String> {
-    val source = _loadedTranslations.value.firstOrNull { it.fileName == anchor.translationFileName }?.bible
+private fun BibleViewModel.codesOnAir(
+    anchor: SelectedVerse,
+    previous: List<BibleViewModel.LoadedTranslation>,
+): List<String> {
+    val source = (previous + _loadedTranslations.value).firstOrNull { it.fileName == anchor.translationFileName }?.bible
         ?: return emptyList()
     return versesOnAir(source, anchor).flatMap { (chapter, verse) ->
         source.getCodeIds(anchor.bookId, chapter, verse)
