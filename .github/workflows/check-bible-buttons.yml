@@ -1,0 +1,26 @@
+name: Bible version checks
+on:
+  push:
+    branches: [bible-version-buttons]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Verify Bible switching and live output
+        run: |
+          chmod +x gradlew
+          xvfb-run -a ./gradlew :bible-tab:test --tests '*BibleOnAirFollowsStackTest' --max-workers=3 --console=plain
+      - if: failure()
+        run: |
+          find bible-tab/build/test-results -name '*.xml' -exec grep -A 8 '<failure' {} + || true
