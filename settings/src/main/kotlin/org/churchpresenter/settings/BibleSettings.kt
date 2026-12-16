@@ -442,6 +442,8 @@ data class BibleSettings(
      * One per install ([BIBLE_GLOBAL_KEYS]): it is about the person, not about an output.
      */
     val hiddenRowWarnings: List<String> = emptyList(),
+    /** Ordered comparison to restore after presenting a single Bible from the tab. */
+    val quickSwitchComparison: List<BibleTranslationSettings> = emptyList(),
 ) {
     /**
      * The translations to present, in order. The first is the navigation bible.
