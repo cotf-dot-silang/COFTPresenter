@@ -52,14 +52,16 @@ fun BibleOnAirFollowsStack(
         if (first.value) first.value = false else viewModel.followSettings(appSettings)
     }
     LaunchedEffect(viewModel) {
-        var seen = emptyList<String>()
+        var seen = emptyList<BibleViewModel.LoadedTranslation>()
         // Empty while a reload is under way: the stack that comes after it is compared with the one before
-        snapshotFlow { viewModel.loadedTranslations.value.map { it.fileName } }
+        snapshotFlow { viewModel.loadedTranslations.value }
             .collect { stack ->
                 if (stack.isEmpty()) return@collect
                 val before = seen
                 seen = stack
-                if (before.isNotEmpty() && before != stack) viewModel.resendOnAir(output, { presenting }, send)
+                if (before.isNotEmpty() && before.map { it.fileName } != stack.map { it.fileName }) {
+                    viewModel.resendOnAir(output, { presenting }, send, before)
+                }
             }
     }
 }
@@ -73,10 +75,11 @@ internal suspend fun BibleViewModel.resendOnAir(
     output: BibleOutput,
     isPresenting: () -> Boolean,
     send: (List<SelectedVerse>) -> Unit,
+    previous: List<BibleViewModel.LoadedTranslation> = emptyList(),
 ) {
     val onAir = output.displayedVerses.value
     if (!isPresenting() || onAir.isEmpty()) return
-    val reordered = versesOnAirInStackOrder(onAir)
+    val reordered = versesOnAirInStackOrder(onAir, previous)
     if (reordered.isEmpty() || reordered == onAir) return
     if (!isPresenting() || output.displayedVerses.value != onAir) return
     if (output.bibleHold.value) output.setDisplayedVerses(reordered) else send(reordered)
