@@ -1,5 +1,26 @@
 package org.churchpresenter.bibletab
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.churchpresenter.bible.bibleDisplayNames
+import org.churchpresenter.settings.BibleSettings
+import org.churchpresenter.settings.BibleTranslationSettings
+import org.churchpresenter.sharedui.utils.bibleFilesIn
 import org.churchpresenter.settings.BracketMarkupFeature
 import org.churchpresenter.strings.generated.resources.bible_no_match_inside_words
 import org.churchpresenter.strings.generated.resources.bible_no_match_body_exact
@@ -113,6 +134,7 @@ internal fun ColumnScope.BibleTabContent(
         )
         val selectedMode = modeOptions.getOrElse(selectedModeIndex) { modeOptions.first() }
 
+        QuickBibleVersions()
         val searchInOptions = rememberSearchInOptions(appSettings.bibleSettings)
         val scopeBookName = if (selectedScopeIndex == SCOPE_CURRENT_BOOK) books.getOrNull(selectedBookIndex) else null
         val searchFile = appSettings.bibleSettings.searchTranslationFile
@@ -533,3 +555,76 @@ private fun BibleTabScope.BibleTabHistory(viewModel: BibleViewModel) {
 
 /** The search mode that matches whole words only; 0 is Contains phrase. */
 private const val MODE_EXACT_MATCH = 1
+// Resolve the profile at click time, so switching never reorders a stale comparison.
+internal fun BibleSettings.quickBible(file: String): BibleSettings {
+    val stack = translationList()
+    if (file.isBlank() || (stack.size == 1 && stack.first().fileName == file)) return this
+    val saved = if (stack.size > 1) stack else quickSwitchComparison
+    val chosen = (stack + saved).firstOrNull { it.fileName == file }
+        ?: BibleTranslationSettings(fileName = file)
+    return withTranslations(listOf(chosen)).copy(quickSwitchComparison = saved)
+}
+
+internal fun BibleSettings.restoreQuickComparison(): BibleSettings {
+    if (quickSwitchComparison.size < 2 || translationList().size > 1) return this
+    val current = translationList().firstOrNull()
+    val restored = quickSwitchComparison.map { if (current != null && current.fileName == it.fileName) current else it }
+    return withTranslations(restored).copy(quickSwitchComparison = emptyList())
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BibleTabScope.QuickBibleVersions() {
+    val settings = appSettings.bibleSettings
+    val directory = settings.storageDirectory
+    val stack = settings.translationList()
+    val saved = settings.quickSwitchComparison
+    val names = (saved + stack).associate { it.fileName to it.customName.trim() }
+        .filterValues { it.isNotBlank() }
+    val versions by produceState<List<Pair<String, String>>>(emptyList(), directory, settings.bibleFiles, names) {
+        value = withContext(Dispatchers.IO) {
+            if (directory.isBlank()) return@withContext emptyList()
+            val files = bibleFilesIn(directory).distinct().sortedBy { it.lowercase() }
+            val titles = bibleDisplayNames(directory, files, names)
+            files.map { file -> file to (titles[file]?.takeIf { it.isNotBlank() } ?: file) }
+        }
+    }
+    if (versions.isEmpty()) return
+    // Let BibleOnAirFollowsStack redraw the actual live reference. The browser may be elsewhere.
+    FlowRow(
+        modifier = Modifier.fillMaxWidth().heightIn(max = 96.dp)
+            .verticalScroll(rememberScrollState()).padding(horizontal = 5.dp, vertical = 3.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (stack.size == 1 && saved.size > 1 && saved.all { entry -> versions.any { it.first == entry.fileName } }) {
+            QuickBibleButton("Restore comparison", false) {
+                onSettingsChange { app -> app.copy(bibleSettings = app.bibleSettings.restoreQuickComparison()) }
+                focusRequester.requestFocus()
+            }
+        }
+        versions.forEach { (file, title) ->
+            val abbreviation = (stack + saved).firstOrNull { it.fileName == file }?.customAbbreviation.orEmpty()
+            val label = abbreviation.ifBlank { title }
+            val caption = if (versions.count { it.second == title } > 1) "$label · $file" else label
+            QuickBibleButton(caption, stack.singleOrNull()?.fileName == file) {
+                onSettingsChange { app -> app.copy(bibleSettings = app.bibleSettings.quickBible(file)) }
+                focusRequester.requestFocus()
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickBibleButton(label: String, active: Boolean, choose: () -> Unit) {
+    val shape = RoundedCornerShape(6.dp)
+    BasicText(
+        text = if (active) "✓ $label" else label,
+        modifier = Modifier.clip(shape)
+            .background(if (active) Color(0xFF956E2B) else Color(0xFF303949))
+            .selectable(selected = active, role = Role.RadioButton, onClick = choose)
+            .pointerHoverIcon(PointerIcon.Hand)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        style = TextStyle(color = Color.White, fontSize = 13.sp),
+    )
+}
